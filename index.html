@@ -3,286 +3,79 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>U.S. National Weather Service Command Center</title>
-    <!-- Leaflet CSS for Maps -->
-    <link rel="stylesheet" href="https://unpkg.com" />
+    <title>Official NWS Live Weather Radar</title>
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <style>
-        :root {
-            --bg-primary: #121824;
-            --bg-secondary: #1a2333;
-            --accent-color: #0078ff;
-            --text-color: #ffffff;
-            --alert-danger: #ff3333;
-        }
-
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background-color: var(--bg-primary);
-            color: var(--text-color);
+        * {
             margin: 0;
             padding: 0;
+            box-init: border-box;
+            box-sizing: border-box;
         }
-
-        header {
-            background-color: var(--bg-secondary);
-            padding: 15px 20px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            border-bottom: 3px solid var(--accent-color);
-        }
-
-        h1 { margin: 0; font-size: 1.5rem; }
-
-        .btn {
-            background-color: var(--accent-color);
-            color: white;
-            border: none;
-            padding: 10px 15px;
-            border-radius: 5px;
-            cursor: pointer;
-            font-weight: bold;
-        }
-
-        .btn:hover { background-color: #0056b3; }
-
-        #alert-banner {
-            background-color: var(--alert-danger);
-            color: white;
-            padding: 15px;
-            font-weight: bold;
-            display: none;
-            text-align: center;
-            border-bottom: 1px solid #ff6666;
-        }
-
-        .main-container {
-            display: grid;
-            grid-template-columns: 350px 1fr;
-            height: calc(100vh - 75px);
-        }
-
-        .dashboard {
-            background-color: var(--bg-secondary);
-            padding: 20px;
-            box-shadow: 2px 0 10px rgba(0,0,0,0.3);
-            overflow-y: auto;
-        }
-
-        .map-container {
-            position: relative;
+        body, html {
             height: 100%;
-            width: 100%;
-        }
-
-        #map {
-            height: 100%;
-            width: 100%;
-        }
-
-        .map-controls {
-            position: absolute;
-            top: 10px;
-            right: 10px;
-            z-index: 1000;
-            background: rgba(26, 35, 51, 0.9);
-            padding: 10px;
-            border-radius: 5px;
-            border: 1px solid #334460;
-        }
-
-        .map-controls label {
-            display: block;
-            margin-bottom: 5px;
-            cursor: pointer;
-        }
-
-        .data-card {
-            background: rgba(255,255,255,0.05);
-            padding: 15px;
-            border-radius: 8px;
-            margin-bottom: 15px;
-            border-left: 4px solid var(--accent-color);
-        }
-
-        .data-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 10px;
-            margin-top: 10px;
-        }
-
-        .metric {
-            font-size: 0.85rem;
-            color: #aaa;
-        }
-
-        .value {
-            font-size: 1.1rem;
-            font-weight: bold;
+            font-family: Arial, sans-serif;
+            background: #111;
             color: #fff;
         }
-
-        .update-tag {
-            font-size: 0.75rem;
-            color: #888;
-            text-align: right;
-            margin-top: 5px;
+        #header {
+            height: 60px;
+            background: #1f1f1f;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 20px;
+            border-bottom: 2px solid #333;
+        }
+        #header h1 {
+            font-size: 1.1rem;
+            letter-spacing: 1px;
+            color: #3b82f6;
+        }
+        .badge {
+            background: #1e3a8a;
+            color: #93c5fd;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            font-weight: bold;
+        }
+        #map {
+            height: calc(100vh - 60px);
+            width: 100%;
+            background: #1a1a1a;
         }
     </style>
 </head>
 <body>
 
-    <!-- Localized Alert Banner System -->
-    <div id="alert-banner">
-        ⚠️ ACTIVE NWS ALERT FOR YOUR LOCATION: <span id="alert-text">None</span>
+    <div id="header">
+        <h1>US NATIONAL WEATHER SERVICE</h1>
+        <div class="badge">Official NWS Radar Feed</div>
     </div>
 
-    <header>
-        <h1>NWS Tactical Weather Station</h1>
-        <button class="btn" onclick="getLocation()">🛰️ Sync GPS Location</button>
-    </header>
+    <div id="map"></div>
 
-    <div class="main-container">
-        <!-- Sidebar Dashboard metrics -->
-        <div class="dashboard">
-            <h2>Current Conditions</h2>
-            <div id="location-display" style="color: var(--accent-color); font-weight: bold; margin-bottom: 15px;">Locating...</div>
-            
-            <div class="data-card">
-                <div class="metric">Condition</div>
-                <div id="condition" class="value">--</div>
-                <div class="metric" style="margin-top: 10px;">Temperature</div>
-                <div id="temperature" class="value" style="font-size: 2rem;">--°F</div>
-            </div>
-
-            <div class="data-card">
-                <h3>Wind Dynamics</h3>
-                <div class="data-grid">
-                    <div>
-                        <div class="metric">Sustained Wind</div>
-                        <div id="wind-speed" class="value">-- mph</div>
-                    </div>
-                    <div>
-                        <div class="metric">Wind Direction</div>
-                        <div id="wind-dir" class="value">--</div>
-                    </div>
-                    <div>
-                        <div class="metric">Peak Gusts</div>
-                        <div id="wind-gust" class="value">-- mph</div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="data-card">
-                <h3>Atmospheric Metrics</h3>
-                <div class="data-grid">
-                    <div>
-                        <div class="metric">Dew Point</div>
-                        <div id="dewpoint" class="value">--°F</div>
-                    </div>
-                    <div>
-                        <div class="metric">Relative Humidity</div>
-                        <div id="humidity" class="value">--%</div>
-                    </div>
-                    <div style="grid-column: span 2;">
-                        <div class="metric">Cloud Base Height (AGL)</div>
-                        <div id="cloud-base" class="value">-- ft</div>
-                    </div>
-                </div>
-            </div>
-            
-            <div id="update-timestamp" class="update-tag">Last System Sync: Never</div>
-        </div>
-
-        <!-- Interactive Radar & Warning Mapping System -->
-        <div class="map-container">
-            <div id="map"></div>
-            <div class="map-controls">
-                <strong>🗺️ Map Basemaps</strong>
-                <label><input type="radio" name="basemap" value="standard" checked onclick="switchBasemap('standard')"> Standard Map</label>
-                <label><input type="radio" name="basemap" value="satellite" onclick="switchBasemap('satellite')"> Satellite Mode</label>
-                <hr style="border-color: #334460;">
-                <strong>📡 NWS Data Overlays</strong>
-                <label><input type="checkbox" id="radar-toggle" checked onclick="toggleRadar()"> 6-Hr Future Radar</label>
-                <label><input type="checkbox" id="alert-toggle" checked onclick="toggleAlerts()"> Live Alert Map (US)</label>
-            </div>
-        </div>
-    </div>
-
-    <!-- Leaflet.js Scripts -->
-    <script src="https://unpkg.com"></script>
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script>
-        let map;
-        let currentLat = 38.8977; // Default Washington D.C.
-        let currentLon = -77.0365;
-        let radarLayer, alertLayer;
-        let baseStandard, baseSatellite;
+        // Initialize map centered over the United States
+        const map = L.map('map').setView([39.8283, -98.5795], 4);
 
-        // Initialize Map Engines
-        function initMap() {
-            map = L.map('map').setView([currentLat, currentLon], 8);
+        // Dark theme base map for high contrast against radar loops
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+            subdomains: 'abcd',
+            maxZoom: 19
+        }).addTo(map);
 
-            // Define Base Layers
-            baseStandard = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                attribution: '© OpenStreetMap contributors'
-            }).addTo(map);
-
-            baseSatellite = L.tileLayer('https://arcgisonline.com{z}/{y}/{x}', {
-                attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community'
-            });
-
-            // Layer Management initialization
-            loadNWSOverlays();
-        }
-
-        function switchBasemap(mode) {
-            if (mode === 'satellite') {
-                map.removeLayer(baseStandard);
-                baseSatellite.addTo(map);
-            } else {
-                map.removeLayer(baseSatellite);
-                baseStandard.addTo(map);
-            }
-        }
-
-        // Connect overlays directly to NOAA/NWS API MapServers
-        function loadNWSOverlays() {
-            if (radarLayer) map.removeLayer(radarLayer);
-            if (alertLayer) map.removeLayer(alertLayer);
-
-            // 1. Live Weather Prediction Center / NWS Radar Layer via WMS
-            radarLayer = L.tileLayer.wms('https://noaa.gov', {
-                layers: '1',
-                format: 'image/png',
-                transparent: true,
-                opacity: 0.65
-            }).addTo(map);
-
-            // 2. Active Hazards / Watches / Advisories / Warnings Layer
-            alertLayer = L.tileLayer.wms('https://noaa.gov', {
-                layers: '1',
-                format: 'image/png',
-                transparent: true,
-                opacity: 0.5
-            }).addTo(map);
-
-            // Map interaction to click alerts
-            map.on('click', onMapClick);
-        }
-
-        function toggleRadar() {
-            if(document.getElementById('radar-toggle').checked) { radarLayer.addTo(map); } 
-            else { map.removeLayer(radarLayer); }
-        }
-
-        function toggleAlerts() {
-            if(document.getElementById('alert-toggle').checked) { alertLayer.addTo(map); } 
-            else { map.removeLayer(alertLayer); }
-        }
-
-        // Handles user clicking on the alert map
-        function onMapClick(e) {
-            if (!document.getElementById('alert-toggle').checked) return;
-            
-            // Fetch live geo-alerts via API endpoint based on click coordinates
+        // Official NOAA NWS Radar Base Reflectivity MapServer Layer
+        L.tileLayer('https://mapservices.weather.noaa.gov/eventdriven/rest/services/radar/radar_base_reflectivity/MapServer/tile/{z}/{y}/{x}', {
+            attribution: 'NOAA / National Weather Service',
+            opacity: 0.65,
+            maxZoom: 18
+        }).addTo(map);
+    </script>
+</body>
+</html>
