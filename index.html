@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Official NWS Live Weather Radar</title>
+    <title>Official NWS Live Weather Radar & Storm Risk</title>
     <!-- Leaflet CSS -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <style>
@@ -24,21 +24,46 @@
             display: flex;
             align-items: center;
             justify-content: space-between;
-            padding: 0 20px;
+            padding: 0 15px;
             border-bottom: 2px solid #333;
+            flex-wrap: wrap;
+            gap: 10px;
         }
         #header h1 {
-            font-size: 1.1rem;
+            font-size: 1rem;
             letter-spacing: 1px;
             color: #3b82f6;
         }
-        .badge {
-            background: #1e3a8a;
-            color: #93c5fd;
-            padding: 4px 8px;
+        .controls {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .search-box {
+            display: flex;
+            gap: 4px;
+        }
+        input {
+            padding: 5px 8px;
             border-radius: 4px;
-            font-size: 0.8rem;
-            font-weight: bold;
+            border: 1px solid #555;
+            background: #222;
+            color: #fff;
+            font-size: 0.85rem;
+        }
+        button {
+            background: #333;
+            color: #fff;
+            border: 1px solid #555;
+            padding: 5px 10px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.85rem;
+        }
+        button:hover, button.active {
+            background: #3b82f6;
+            border-color: #60a5fa;
         }
         #map {
             height: calc(100vh - 60px);
@@ -50,8 +75,15 @@
 <body>
 
     <div id="header">
-        <h1>US NATIONAL WEATHER SERVICE</h1>
-        <div class="badge">Official NWS Radar Feed</div>
+        <h1>NWS LIVE RADAR & STORM RISK</h1>
+        <div class="controls">
+            <div class="search-box">
+                <input type="text" id="cityInput" placeholder="Enter City or Zip...">
+                <button onclick="searchLocation()">Search</button>
+            </div>
+            <button id="btn-radar" class="active" onclick="toggleLayer('radar')">Radar</button>
+            <button id="btn-severe" onclick="toggleLayer('severe')">Storm Risk / Warnings</button>
+        </div>
     </div>
 
     <div id="map"></div>
@@ -68,28 +100,59 @@
             maxZoom: 19
         }).addTo(map);
 
-        // Official NOAA NWS Radar Base Reflectivity MapServer Layer
-        L.tileLayer('https://mapservices.weather.noaa.gov/eventdriven/rest/services/radar/radar_base_reflectivity/MapServer/tile/{z}/{y}/{x}', {
-            attribution: 'NOAA / National Weather Service',
+        // 1. Official NOAA NWS Base Reflectivity Radar Layer
+        const radarLayer = L.tileLayer('https://mapservices.weather.noaa.gov/eventdriven/rest/services/radar/radar_base_reflectivity/MapServer/tile/{z}/{y}/{x}', {
+            attribution: 'NOAA / NWS',
             opacity: 0.65,
             maxZoom: 18
         }).addTo(map);
+
+        // 2. Official NOAA NWS Watches, Warnings & Advisories Layer
+        const severeLayer = L.tileLayer('https://mapservices.weather.noaa.gov/eventdriven/rest/services/warning_watch_advisory/MapServer/tile/{z}/{y}/{x}', {
+            attribution: 'NOAA / NWS Alerts',
+            opacity: 0.5,
+            maxZoom: 18
+        });
+
+        // Layer Toggle Logic
+        function toggleLayer(type) {
+            if (type === 'radar') {
+                if (map.hasLayer(radarLayer)) {
+                    map.removeLayer(radarLayer);
+                    document.getElementById('btn-radar').classList.remove('active');
+                } else {
+                    map.addLayer(radarLayer);
+                    document.getElementById('btn-radar').classList.add('active');
+                }
+            } else if (type === 'severe') {
+                if (map.hasLayer(severeLayer)) {
+                    map.removeLayer(severeLayer);
+                    document.getElementById('btn-severe').classList.remove('active');
+                } else {
+                    map.addLayer(severeLayer);
+                    document.getElementById('btn-severe').classList.add('active');
+                }
+            }
+        }
+
+        // City Search Function (uses free Nominatim geocoding)
+        function searchLocation() {
+            const query = document.getElementById('cityInput').value;
+            if (!query) return;
+
+            fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}`)
+                .then(response => response.json())
+                .then(data => {
+                    if (data && data.length > 0) {
+                        const lat = parseFloat(data[0].lat);
+                        const lon = parseFloat(data[0].lon);
+                        map.setView([lat, lon], 8); // Zoom in close to the city
+                    } else {
+                        alert('Location not found.');
+                    }
+                })
+                .catch(err => console.error('Error searching location:', err));
+        }
     </script>
 </body>
 </html>
-// Official NOAA NWS Severe Weather Risk / Watch, Warning & Advisory Layer
-const severeRiskLayer = L.tileLayer('https://mapservices.weather.noaa.gov/eventdriven/rest/services/warning_watch_advisory/MapServer/tile/{z}/{y}/{x}', {
-    attribution: 'NOAA / NWS Severe Weather',
-    opacity: 0.5,
-    maxZoom: 18
-});
-<button id="btn-severe" onclick="toggleSevereLayer()">Storm Risk / Warnings</button>
-function toggleSevereLayer() {
-    if (map.hasLayer(severeRiskLayer)) {
-        map.removeLayer(severeRiskLayer);
-        document.getElementById('btn-severe').classList.remove('active');
-    } else {
-        map.addLayer(severeRiskLayer);
-        document.getElementById('btn-severe').classList.add('active');
-    }
-}
