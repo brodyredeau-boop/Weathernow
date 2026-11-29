@@ -77,3 +77,19 @@
     </script>
 </body>
 </html>
+// Official NOAA NWS Severe Weather Risk / Watch, Warning & Advisory Layer
+const severeRiskLayer = L.tileLayer('https://mapservices.weather.noaa.gov/eventdriven/rest/services/warning_watch_advisory/MapServer/tile/{z}/{y}/{x}', {
+    attribution: 'NOAA / NWS Severe Weather',
+    opacity: 0.5,
+    maxZoom: 18
+});
+<button id="btn-severe" onclick="toggleSevereLayer()">Storm Risk / Warnings</button>
+function toggleSevereLayer() {
+    if (map.hasLayer(severeRiskLayer)) {
+        map.removeLayer(severeRiskLayer);
+        document.getElementById('btn-severe').classList.remove('active');
+    } else {
+        map.addLayer(severeRiskLayer);
+        document.getElementById('btn-severe').classList.add('active');
+    }
+}
