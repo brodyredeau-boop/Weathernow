@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Official NWS Live Weather Radar & Storm Risk</title>
+    <title>NWS Weather Dashboard & Radar</title>
     <!-- Leaflet CSS -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <style>
@@ -17,6 +17,17 @@
             font-family: Arial, sans-serif;
             background: #111;
             color: #fff;
+            display: flex;
+            flex-direction: column;
+        }
+        #alert-banner {
+            background: #b91c1c;
+            color: #fff;
+            text-align: center;
+            padding: 8px;
+            font-size: 0.9rem;
+            font-weight: bold;
+            display: none;
         }
         #header {
             height: 60px;
@@ -40,53 +51,120 @@
             align-items: center;
             flex-wrap: wrap;
         }
-        .search-box {
-            display: flex;
-            gap: 4px;
-        }
-        input {
-            padding: 5px 8px;
-            border-radius: 4px;
-            border: 1px solid #555;
-            background: #222;
-            color: #fff;
-            font-size: 0.85rem;
-        }
-        button {
+        select, button {
             background: #333;
             color: #fff;
             border: 1px solid #555;
-            padding: 5px 10px;
+            padding: 6px 10px;
             border-radius: 4px;
             cursor: pointer;
             font-size: 0.85rem;
         }
-        button:hover, button.active {
+        select:hover, button:hover {
             background: #3b82f6;
             border-color: #60a5fa;
         }
-        #map {
+        #main-container {
+            display: flex;
+            flex: 1;
+            position: relative;
             height: calc(100vh - 60px);
-            width: 100%;
+        }
+        #map {
+            flex: 1;
+            height: 100%;
             background: #1a1a1a;
+        }
+        #sidebar {
+            width: 320px;
+            background: #18181b;
+            border-left: 2px solid #333;
+            padding: 15px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        .weather-card {
+            background: #27272a;
+            padding: 12px;
+            border-radius: 6px;
+            border: 1px solid #3f3f46;
+        }
+        .weather-card h3 {
+            font-size: 0.95rem;
+            color: #60a5fa;
+            margin-bottom: 6px;
+        }
+        .temp-display {
+            font-size: 2rem;
+            font-weight: bold;
+        }
+        .condition {
+            font-size: 0.9rem;
+            color: #d4d4d8;
+            margin-top: 4px;
+        }
+        .forecast-day {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.85rem;
+            padding: 6px 0;
+            border-bottom: 1px solid #3f3f46;
+        }
+        .forecast-day:last-child {
+            border-bottom: none;
+        }
+        @media(max-width: 768px) {
+            #main-container {
+                flex-direction: column-reverse;
+            }
+            #sidebar {
+                width: 100%;
+                height: 250px;
+            }
+            #map {
+                height: calc(100vh - 310px);
+            }
         }
     </style>
 </head>
 <body>
 
+    <div id="alert-banner">⚠️ Active Weather Alerts in your area! Check warnings layer.</div>
+
     <div id="header">
-        <h1>NWS LIVE RADAR & STORM RISK</h1>
+        <h1>NWS WEATHER & RADAR</h1>
         <div class="controls">
-            <div class="search-box">
-                <input type="text" id="cityInput" placeholder="Enter City or Zip...">
-                <button onclick="searchLocation()">Search</button>
-            </div>
-            <button id="btn-radar" class="active" onclick="toggleLayer('radar')">Radar</button>
-            <button id="btn-severe" onclick="toggleLayer('severe')">Storm Risk / Warnings</button>
+            <label for="layerSelect" style="font-size: 0.85rem; color:#aaa;">Layer:</label>
+            <select id="layerSelect" onchange="switchLayer(this.value)">
+                <option value="radar">Radar (Precipitation)</option>
+                <option value="severe">Severe Storm Risk / Warnings</option>
+                <option value="temp">Temperature</option>
+                <option value="wind">Wind Speed</option>
+            </select>
+            <button onclick="locateUser()">📍 My GPS Location</button>
         </div>
     </div>
 
-    <div id="map"></div>
+    <div id="main-container">
+        <div id="map"></div>
+        <div id="sidebar">
+            <div class="weather-card">
+                <h3>Current Location Weather</h3>
+                <div id="locationName" style="font-size: 0.8rem; color: #a1a1aa; margin-bottom: 4px;">Locating via GPS...</div>
+                <div class="temp-display" id="currentTemp">--°F</div>
+                <div class="condition" id="currentCondition">Loading conditions...</div>
+            </div>
+
+            <div class="weather-card">
+                <h3>7-Day Forecast</h3>
+                <div id="forecastContainer">
+                    <div style="font-size: 0.85rem; color: #a1a1aa;">Fetching forecast data...</div>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <!-- Leaflet JS -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -94,65 +172,112 @@
         // Initialize map centered over the United States
         const map = L.map('map').setView([39.8283, -98.5795], 4);
 
-        // Free OpenStreetMap base tiles (No API key required)
+        // Free OpenStreetMap base tiles
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
             attribution: '&copy; OpenStreetMap contributors',
             maxZoom: 19
         }).addTo(map);
 
-        // 1. Official NOAA NWS Base Reflectivity Radar Layer
-        const radarLayer = L.tileLayer('https://mapservices.weather.noaa.gov/eventdriven/rest/services/radar/radar_base_reflectivity/MapServer/tile/{z}/{y}/{x}', {
-            attribution: 'NOAA / NWS',
-            opacity: 0.65,
-            maxZoom: 18
-        }).addTo(map);
+        // Define Layers
+        const layers = {
+            radar: L.tileLayer('https://mapservices.weather.noaa.gov/eventdriven/rest/services/radar/radar_base_reflectivity/MapServer/tile/{z}/{y}/{x}', { attribution: 'NOAA / NWS Radar', opacity: 0.65, maxZoom: 18 }),
+            severe: L.tileLayer('https://mapservices.weather.noaa.gov/eventdriven/rest/services/warning_watch_advisory/MapServer/tile/{z}/{y}/{x}', { attribution: 'NOAA / NWS Alerts', opacity: 0.5, maxZoom: 18 }),
+            temp: L.tileLayer('https://maps.visualcrossing.com/VisualCrossingWebServices/rest/api/v1/map/tile/temp/{z}/{x}/{y}.webp?time=latest&unitGroup=us', { attribution: 'Visual Crossing Temp', opacity: 0.6, maxZoom: 18 }),
+            wind: L.tileLayer('https://maps.visualcrossing.com/VisualCrossingWebServices/rest/api/v1/map/tile/wind/{z}/{x}/{y}.webp?time=latest&unitGroup=us', { attribution: 'Visual Crossing Wind', opacity: 0.6, maxZoom: 18 })
+        };
 
-        // 2. Official NOAA NWS Watches, Warnings & Advisories Layer
-        const severeLayer = L.tileLayer('https://mapservices.weather.noaa.gov/eventdriven/rest/services/warning_watch_advisory/MapServer/tile/{z}/{y}/{x}', {
-            attribution: 'NOAA / NWS Alerts',
-            opacity: 0.5,
-            maxZoom: 18
-        });
+        let activeLayer = layers.radar;
+        activeLayer.addTo(map);
 
-        // Layer Toggle Logic
-        function toggleLayer(type) {
-            if (type === 'radar') {
-                if (map.hasLayer(radarLayer)) {
-                    map.removeLayer(radarLayer);
-                    document.getElementById('btn-radar').classList.remove('active');
-                } else {
-                    map.addLayer(radarLayer);
-                    document.getElementById('btn-radar').classList.add('active');
-                }
-            } else if (type === 'severe') {
-                if (map.hasLayer(severeLayer)) {
-                    map.removeLayer(severeLayer);
-                    document.getElementById('btn-severe').classList.remove('active');
-                } else {
-                    map.addLayer(severeLayer);
-                    document.getElementById('btn-severe').classList.add('active');
-                }
-            }
+        function switchLayer(layerKey) {
+            map.removeLayer(activeLayer);
+            activeLayer = layers[layerKey];
+            activeLayer.addTo(map);
         }
 
-        // City Search Function (uses free Nominatim geocoding)
-        function searchLocation() {
-            const query = document.getElementById('cityInput').value;
-            if (!query) return;
+        let userMarker = null;
 
-            fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}`)
+        // GPS Location & Weather Fetching
+        function locateUser() {
+            if (!navigator.geolocation) {
+                alert('Geolocation is not supported by your browser');
+                return;
+            }
+
+            document.getElementById('locationName').innerText = 'Detecting GPS coordinates...';
+
+            navigator.geolocation.getCurrentPosition(position => {
+                const lat = position.coords.latitude;
+                const lon = position.coords.longitude;
+
+                map.setView([lat, lon], 9);
+
+                if (userMarker) {
+                    map.removeLayer(userMarker);
+                }
+                userMarker = L.marker([lat, lon]).addTo(map).bindPopup('You are here').openPopup();
+
+                fetchWeatherData(lat, lon);
+            }, () => {
+                alert('Unable to retrieve your location. Please check permissions.');
+                document.getElementById('locationName').innerText = 'Location access denied';
+            });
+        }
+
+        function fetchWeatherData(lat, lon) {
+            // Fetch point details from NWS API (Free, no key required)
+            fetch(`https://api.weather.gov/points/${lat},${lon}`)
                 .then(response => response.json())
                 .then(data => {
-                    if (data && data.length > 0) {
-                        const lat = parseFloat(data[0].lat);
-                        const lon = parseFloat(data[0].lon);
-                        map.setView([lat, lon], 8); // Zoom in close to the city
+                    const props = data.properties;
+                    document.getElementById('locationName').innerText = `${props.relativeLocation.properties.city}, ${props.relativeLocation.properties.state}`;
+                    
+                    // Fetch Forecast
+                    return fetch(props.forecast);
+                })
+                .then(response => response.json())
+                .then(forecastData => {
+                    const periods = forecastData.properties.periods;
+                    const current = periods[0];
+
+                    document.getElementById('currentTemp').innerText = `${current.temperature}°${current.temperatureUnit}`;
+                    document.getElementById('currentCondition').innerText = current.shortForecast;
+
+                    // Build 7-Day / upcoming periods list
+                    let forecastHtml = '';
+                    for (let i = 0; i < Math.min(periods.length, 7); i++) {
+                        const p = periods[i];
+                        forecastHtml += `
+                            <div class="forecast-day">
+                                <span><strong>${p.name}</strong></span>
+                                <span>${p.temperature}°${p.temperatureUnit} | ${p.shortForecast}</span>
+                            </div>
+                        `;
+                    }
+                    document.getElementById('forecastContainer').innerHTML = forecastHtml;
+                })
+                .catch(err => {
+                    console.error('Error fetching NWS data:', err);
+                    document.getElementById('currentCondition').innerText = 'Unable to load live weather data.';
+                });
+
+            // Check active alerts for the zone
+            fetch(`https://api.weather.gov/alerts/active?point=${lat},${lon}`)
+                .then(res => res.json())
+                .then(alertData => {
+                    if (alertData.features && alertData.features.length > 0) {
+                        document.getElementById('alert-banner').style.display = 'block';
                     } else {
-                        alert('Location not found.');
+                        document.getElementById('alert-banner').style.display = 'none';
                     }
                 })
-                .catch(err => console.error('Error searching location:', err));
+                .catch(err => console.error('Error checking alerts:', err));
         }
+
+        // Automatically trigger GPS lookup on load
+        window.onload = () => {
+            locateUser();
+        };
     </script>
 </body>
 </html>
